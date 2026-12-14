@@ -496,7 +496,7 @@ void Emit1Gamma(cmsIOHANDLER* m, cmsToneCurve* Table)
     // PostScript code                      Stack
     // ===============                      ========================
                                             // v
-    _cmsIOPrintf(m, " [");
+    _cmsIOPrintf(m, " {");
 
     for (i=0; i < Table->nEntries; i++) {
     if (i % 10 == 0)
@@ -504,7 +504,7 @@ void Emit1Gamma(cmsIOHANDLER* m, cmsToneCurve* Table)
         _cmsIOPrintf(m, "%d ", Table->Table16[i]);
     }
 
-    _cmsIOPrintf(m, "] ");                        // v tab
+    _cmsIOPrintf(m, "} ");                        // v tab
 
     _cmsIOPrintf(m, "dup ");                      // v tab tab
     _cmsIOPrintf(m, "length 1 sub ");             // v tab dom
