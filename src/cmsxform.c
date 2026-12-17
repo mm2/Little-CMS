@@ -1198,7 +1198,8 @@ cmsHTRANSFORM CMSEXPORT cmsCreateExtendedTransform(cmsContext ContextID,
 
     // Check channel count
     if ((cmsChannelsOfColorSpace(EntryColorSpace) != (cmsInt32Number) cmsPipelineInputChannels(Lut)) ||
-        (cmsChannelsOfColorSpace(ExitColorSpace)  != (cmsInt32Number) cmsPipelineOutputChannels(Lut))) {
+        (cmsChannelsOfColorSpace(ExitColorSpace) != (cmsInt32Number)cmsPipelineOutputChannels(Lut)) ||
+        (Lut->Elements == NULL && Lut->InputChannels != Lut->OutputChannels)) {
         cmsPipelineFree(Lut);
         cmsSignalError(ContextID, cmsERROR_NOT_SUITABLE, "Channel count doesn't match. Profile is corrupted");
         return NULL;
