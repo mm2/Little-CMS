@@ -889,9 +889,9 @@ cmsHPROFILE CMSEXPORT cmsCreateBCHSWabstractProfileTHR(cmsContext ContextID,
     }
     else {
            bchsw.lAdjustWP = TRUE;
-           cmsWhitePointFromTemp(&WhitePnt, TempSrc);
+           if (!cmsWhitePointFromTemp(&WhitePnt, TempSrc)) return NULL;
            cmsxyY2XYZ(&bchsw.WPsrc, &WhitePnt);
-           cmsWhitePointFromTemp(&WhitePnt, TempDest);
+           if (!cmsWhitePointFromTemp(&WhitePnt, TempDest)) return NULL;
            cmsxyY2XYZ(&bchsw.WPdest, &WhitePnt);
      
     }
