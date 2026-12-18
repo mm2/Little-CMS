@@ -519,6 +519,8 @@ const wchar_t* _cmsMLUgetWide(const cmsMLU* mlu,
 
             if (v -> Country == CountryCode) {
 
+                if (v->StrW > mlu->PoolSize || v->Len > mlu->PoolSize - v->StrW) return NULL;
+
                 if (UsedLanguageCode != NULL) *UsedLanguageCode = v ->Language;
                 if (UsedCountryCode  != NULL) *UsedCountryCode = v ->Country;
 
@@ -540,7 +542,7 @@ const wchar_t* _cmsMLUgetWide(const cmsMLU* mlu,
 
     if (len != NULL) *len   = v ->Len;
 
-    if (v->StrW + v->Len > mlu->PoolSize) return NULL;
+    if (v->StrW > mlu->PoolSize || v->Len > mlu->PoolSize - v->StrW) return NULL;
 
     return (wchar_t*) ((cmsUInt8Number*) mlu ->MemPool + v ->StrW);
 }

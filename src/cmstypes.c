@@ -1741,8 +1741,13 @@ void *Type_MLU_Read(struct _cms_typehandler_struct* self, cmsIOHANDLER* io, cmsU
         if (Offset & 1) goto Error;
 
         // Check for overflow
-        if (Offset < (SizeOfHeader + 8)) goto Error;        
+        if (Offset < (SizeOfHeader + 8)) goto Error;
         if (((Offset + Len) < Len) || ((Offset + Len) > SizeOfTag + 8)) goto Error;
+
+        // Entries are scaled from utf16 to wchar_t below; reject sizes
+        // whose scaling would wrap cmsUInt32Number (fake embedded
+        // SizeOfTag in Dictionary DisplayName/DisplayValue).
+        if ((Offset + Len) > (0xFFFFFFFFU / (sizeof(wchar_t) / sizeof(cmsUInt16Number)))) goto Error;
 
         // True begin of the string
         BeginOfThisString = Offset - SizeOfHeader - 8;
