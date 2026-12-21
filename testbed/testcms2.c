@@ -7148,6 +7148,23 @@ cmsInt32Number CheckCGATS_Overflow(void)
 }
 
 
+static char CGATS_LastError[1024];
+
+static
+void CGATS_CaptureError(cmsContext ContextID, cmsUInt32Number ErrorCode, const char* Text)
+{
+    (void) ContextID;
+    (void) ErrorCode;
+
+    if (Text != NULL) {
+        strncpy(CGATS_LastError, Text, sizeof(CGATS_LastError) - 1);
+        CGATS_LastError[sizeof(CGATS_LastError) - 1] = 0;
+    }
+    else {
+        CGATS_LastError[0] = 0;
+    }
+}
+
 static
 cmsInt32Number CheckCGATS_IncludePath(void)
 {
@@ -7155,12 +7172,11 @@ cmsInt32Number CheckCGATS_IncludePath(void)
     const char* mainFile  = ".\\TEST_INC_MAIN.IT8";
     const char* childFile = ".\\TEST_INC_CHILD.IT8";
     const char* longFile  = ".\\TEST_INC_LONG.IT8";
-    const char* absPrefix = "C:\\";
 #else
     const char* mainFile  = "./TEST_INC_MAIN.IT8";
     const char* childFile = "./TEST_INC_CHILD.IT8";
     const char* longFile  = "./TEST_INC_LONG.IT8";
-    const char* absPrefix = "/";
+    char truncTarget[cmsMAX_PATH];
 #endif
     char longName[301];
     char buf[384];
@@ -7172,45 +7188,85 @@ cmsInt32Number CheckCGATS_IncludePath(void)
     memset(longName, 'a', 300);
     longName[300] = 0;
 
-    cmsSetLogErrorHandler(NULL);
+    cmsSetLogErrorHandler(CGATS_CaptureError);
 
-    /* 1. Overlong absolute .INCLUDE path must fail closed */
-    snprintf(buf, sizeof(buf), "CGATS.17\n.INCLUDE \"%s%s\"\n", absPrefix, longName);
-    handle = cmsIT8LoadFromMem(0, buf, (cmsUInt32Number)strlen(buf));
-    if (handle != NULL) {
-        cmsIT8Free(handle);
+#ifndef _WIN32
+    /* 1. Overlong absolute .INCLUDE path must fail closed rather than
+     *    silently truncating to 254 bytes and opening a different file. */
+    strcpy(truncTarget, "/tmp/");
+    memset(truncTarget + 5, 'b', cmsMAX_PATH - 7);
+    truncTarget[cmsMAX_PATH - 2] = 0;
+
+    fp = fopen(truncTarget, "wt");
+    if (fp != NULL) {
+        fprintf(fp, "ORIGINATOR \"WRONG_TRUNCATED_FILE\"\n");
+        fclose(fp);
+
+        snprintf(buf, sizeof(buf), "CGATS.17\n.INCLUDE \"%s_EXTRA_SUFFIX\"\n", truncTarget);
+        CGATS_LastError[0] = 0;
+        handle = cmsIT8LoadFromMem(0, buf, (cmsUInt32Number) strlen(buf));
+        remove(truncTarget);
+        if (handle != NULL) {
+            cmsIT8Free(handle);
+            cmsSetLogErrorHandler(NULL);
+            ResetFatalError();
+            return 0;
+        }
+        if (strstr(CGATS_LastError, "File path too long") == NULL) {
+            cmsSetLogErrorHandler(NULL);
+            ResetFatalError();
+            return 0;
+        }
         ResetFatalError();
-        return 0;
+        cmsSetLogErrorHandler(CGATS_CaptureError);
     }
+#endif
 
-    /* 2. Overlong relative .INCLUDE path must fail closed without unterminated copy */
-    fp = fopen(longFile, "wt");
+    /* 2. Valid relative .INCLUDE followed by an overlong relative .INCLUDE:
+     *    reuses FileStack[1] (whose Stream pointer is stale non-NULL after
+     *    fclose). BuildAbsolutePath() must reject the overlong path with
+     *    "File path too long" instead of leaving FileName unterminated and
+     *    passing it to fopen(). */
+    fp = fopen(childFile, "wt");
     if (fp == NULL) {
-        ResetFatalError();
+        cmsSetLogErrorHandler(NULL);
         return 0;
     }
-    fprintf(fp, "CGATS.17\n.INCLUDE \"%s\"\n", longName);
+    fprintf(fp, "ORIGINATOR \"child\"\n");
     fclose(fp);
 
+    fp = fopen(longFile, "wt");
+    if (fp == NULL) {
+        remove(childFile);
+        cmsSetLogErrorHandler(NULL);
+        return 0;
+    }
+    fprintf(fp, "CGATS.17\n.INCLUDE \"TEST_INC_CHILD.IT8\"\n.INCLUDE \"%s\"\n", longName);
+    fclose(fp);
+
+    CGATS_LastError[0] = 0;
     handle = cmsIT8LoadFromFile(0, longFile);
     remove(longFile);
     if (handle != NULL) {
         cmsIT8Free(handle);
+        remove(childFile);
+        cmsSetLogErrorHandler(NULL);
         ResetFatalError();
         return 0;
     }
-
+    if (strstr(CGATS_LastError, "File path too long") == NULL) {
+        remove(childFile);
+        cmsSetLogErrorHandler(NULL);
+        ResetFatalError();
+        return 0;
+    }
     ResetFatalError();
 
-    /* 3. Valid relative .INCLUDE path must still resolve and load */
-    fp = fopen(childFile, "wt");
-    if (fp == NULL) return 0;
-    fprintf(fp, "ORIGINATOR \"child\"\n");
-    fclose(fp);
-
+    /* 3. Valid relative .INCLUDE path must still resolve and load. */
     fp = fopen(mainFile, "wt");
     if (fp == NULL) {
         remove(childFile);
+        cmsSetLogErrorHandler(NULL);
         return 0;
     }
     fprintf(fp, "CGATS.17\n.INCLUDE \"TEST_INC_CHILD.IT8\"\n");
@@ -7219,13 +7275,17 @@ cmsInt32Number CheckCGATS_IncludePath(void)
     handle = cmsIT8LoadFromFile(0, mainFile);
     remove(mainFile);
     remove(childFile);
-    if (handle == NULL) return 0;
+    if (handle == NULL) {
+        cmsSetLogErrorHandler(NULL);
+        return 0;
+    }
 
     val = cmsIT8GetProperty(handle, "ORIGINATOR");
     if (val == NULL || strcmp(val, "child") != 0)
         rc = 0;
 
     cmsIT8Free(handle);
+    cmsSetLogErrorHandler(NULL);
     return rc;
 }
 
