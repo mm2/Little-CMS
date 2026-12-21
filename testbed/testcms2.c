@@ -7147,6 +7147,88 @@ cmsInt32Number CheckCGATS_Overflow(void)
     return 1;
 }
 
+
+static
+cmsInt32Number CheckCGATS_IncludePath(void)
+{
+#ifdef _WIN32
+    const char* mainFile  = ".\\TEST_INC_MAIN.IT8";
+    const char* childFile = ".\\TEST_INC_CHILD.IT8";
+    const char* longFile  = ".\\TEST_INC_LONG.IT8";
+    const char* absPrefix = "C:\\";
+#else
+    const char* mainFile  = "./TEST_INC_MAIN.IT8";
+    const char* childFile = "./TEST_INC_CHILD.IT8";
+    const char* longFile  = "./TEST_INC_LONG.IT8";
+    const char* absPrefix = "/";
+#endif
+    char longName[301];
+    char buf[384];
+    FILE* fp;
+    cmsHANDLE handle;
+    const char* val;
+    cmsInt32Number rc = 1;
+
+    memset(longName, 'a', 300);
+    longName[300] = 0;
+
+    cmsSetLogErrorHandler(NULL);
+
+    /* 1. Overlong absolute .INCLUDE path must fail closed */
+    snprintf(buf, sizeof(buf), "CGATS.17\n.INCLUDE \"%s%s\"\n", absPrefix, longName);
+    handle = cmsIT8LoadFromMem(0, buf, (cmsUInt32Number)strlen(buf));
+    if (handle != NULL) {
+        cmsIT8Free(handle);
+        ResetFatalError();
+        return 0;
+    }
+
+    /* 2. Overlong relative .INCLUDE path must fail closed without unterminated copy */
+    fp = fopen(longFile, "wt");
+    if (fp == NULL) {
+        ResetFatalError();
+        return 0;
+    }
+    fprintf(fp, "CGATS.17\n.INCLUDE \"%s\"\n", longName);
+    fclose(fp);
+
+    handle = cmsIT8LoadFromFile(0, longFile);
+    remove(longFile);
+    if (handle != NULL) {
+        cmsIT8Free(handle);
+        ResetFatalError();
+        return 0;
+    }
+
+    ResetFatalError();
+
+    /* 3. Valid relative .INCLUDE path must still resolve and load */
+    fp = fopen(childFile, "wt");
+    if (fp == NULL) return 0;
+    fprintf(fp, "ORIGINATOR \"child\"\n");
+    fclose(fp);
+
+    fp = fopen(mainFile, "wt");
+    if (fp == NULL) {
+        remove(childFile);
+        return 0;
+    }
+    fprintf(fp, "CGATS.17\n.INCLUDE \"TEST_INC_CHILD.IT8\"\n");
+    fclose(fp);
+
+    handle = cmsIT8LoadFromFile(0, mainFile);
+    remove(mainFile);
+    remove(childFile);
+    if (handle == NULL) return 0;
+
+    val = cmsIT8GetProperty(handle, "ORIGINATOR");
+    if (val == NULL || strcmp(val, "child") != 0)
+        rc = 0;
+
+    cmsIT8Free(handle);
+    return rc;
+}
+
 // Create CSA/CRD
 
 static
@@ -9970,6 +10052,7 @@ int main(int argc, char* argv[])
     Check("CGATS parser", CheckCGATS);
     Check("CGATS parser on junk", CheckCGATS2);
     Check("CGATS parser on overflow", CheckCGATS_Overflow);
+    Check("CGATS parser on include path bounds", CheckCGATS_IncludePath);
     Check("PostScript generator", CheckPostScript);
     Check("Segment maxima GBD", CheckGBD);
     Check("MD5 digest", CheckMD5);

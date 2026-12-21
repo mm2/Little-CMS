@@ -407,6 +407,7 @@ string* StringAlloc(cmsIT8* it8, int max)
     s->max = max;
     s->len = 0;
     s->begin = (char*) AllocChunk(it8, s->max);
+    if (s->begin == NULL) return NULL;
 
     return s;
 }
@@ -521,29 +522,32 @@ cmsBool isabsolutepath(const char *path)
 static
 cmsBool BuildAbsolutePath(const char *relPath, const char *basePath, char *buffer, cmsUInt32Number MaxLen)
 {
-    char *tail;
-    cmsUInt32Number len;
+    const char *tail;
+    size_t relLen, baseDirLen;
+
+    if (relPath == NULL || basePath == NULL || buffer == NULL || MaxLen == 0)
+        return FALSE;
+
+    relLen = strlen(relPath);
 
     // Already absolute?
     if (isabsolutepath(relPath)) {
 
-        memcpy(buffer, relPath, MaxLen);
-        buffer[MaxLen-1] = 0;
+        if (relLen >= MaxLen) return FALSE;
+        memcpy(buffer, relPath, relLen + 1);
         return TRUE;
     }
 
-    // No, search for last
-    memcpy(buffer, basePath, MaxLen);
-    buffer[MaxLen-1] = 0;
-
-    tail = strrchr(buffer, DIR_CHAR);
+    // No, search for last directory separator in basePath
+    tail = strrchr(basePath, DIR_CHAR);
     if (tail == NULL) return FALSE;    // Is not absolute and has no separators??
 
-    len = (cmsUInt32Number) (tail - buffer);
-    if (len >= MaxLen) return FALSE;
+    baseDirLen = (size_t) (tail - basePath) + 1;
+    if (baseDirLen >= MaxLen || relLen >= MaxLen - baseDirLen)
+        return FALSE;
 
-    // No need to assure zero terminator over here
-    strncpy(tail + 1, relPath, MaxLen - len);
+    memcpy(buffer, basePath, baseDirLen);
+    memcpy(buffer + baseDirLen, relPath, relLen + 1);
 
     return TRUE;
 }
@@ -1071,7 +1075,7 @@ void InSymbol(cmsIT8* it8)
 
                 if (BuildAbsolutePath(StringPtr(it8->str),
                                       it8->FileStack[it8->IncludeSP]->FileName,
-                                      FileNest->FileName, cmsMAX_PATH-1) == FALSE) {
+                                      FileNest->FileName, cmsMAX_PATH) == FALSE) {
 
                     SynError(it8, "File path too long");                    
                     return;
@@ -1495,6 +1499,10 @@ cmsHANDLE  CMSEXPORT cmsIT8Alloc(cmsContext ContextID)
 
     it8->id = StringAlloc(it8, MAXSTR);
     it8->str = StringAlloc(it8, MAXSTR);
+    if (it8->FileStack[0] == NULL || it8->id == NULL || it8->str == NULL) {
+        cmsIT8Free((cmsHANDLE) it8);
+        return NULL;
+    }
 
     strcpy(it8->DoubleFormatter, DEFAULT_DBL_FORMAT);
     cmsIT8SetSheetType((cmsHANDLE) it8, "CGATS.17");
