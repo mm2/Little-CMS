@@ -2422,6 +2422,38 @@ cmsInt32Number CheckTemp2CHRM(void)
     return (Max < 100);
 }
 
+// Robertson's method against the Planckian locus between 2500 and 4000 K, where
+// cmsWhitePointFromTemp() can't be used. Locus points come from Krystek's rational
+// approximation in CIE 1960 uv, which is good to better than 1 K in this range.
+static
+cmsInt32Number CheckTempFromPlanckianLocus(void)
+{
+    cmsInt32Number j;
+    cmsFloat64Number T, u, v, d, t, Max = 0;
+    cmsCIExyY White;
+
+    for (j=2500; j <= 4000; j += 10) {
+
+        T = j;
+        u = (0.860117757 + 1.54118254E-4 * T + 1.28641212E-7 * T * T) /
+            (1.0 + 8.42420235E-4 * T + 7.08145163E-7 * T * T);
+        v = (0.317398726 + 4.22806245E-5 * T + 4.20481691E-8 * T * T) /
+            (1.0 - 2.89741816E-5 * T + 1.61456053E-7 * T * T);
+
+        d = 2 * u - 8 * v + 4;
+        White.x = 3 * u / d;
+        White.y = 2 * v / d;
+        White.Y = 1.0;
+
+        if (!cmsTempFromWhitePoint(&t, &White)) return 0;
+
+        d = fabs(t - T);
+        if (d > Max) Max = d;
+    }
+
+    return (Max < 5);
+}
+
 
 
 // Tone curves -----------------------------------------------------------------------------------------------------
@@ -9857,6 +9889,7 @@ int main(int argc, char* argv[])
 
     // BlackBody
     Check("Blackbody radiator", CheckTemp2CHRM);
+    Check("Blackbody radiator, Planckian locus", CheckTempFromPlanckianLocus);
 
     // Tone curves
     Check("Linear gamma curves (16 bits)", CheckGammaCreation16);
