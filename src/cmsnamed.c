@@ -467,9 +467,11 @@ cmsMLU* CMSEXPORT cmsMLUdup(const cmsMLU* mlu)
 
     NewMlu ->PoolSize = mlu ->PoolUsed;
 
-    if (NewMlu ->MemPool == NULL || mlu ->MemPool == NULL) goto Error;
+    if (mlu ->PoolUsed > 0) {
+        if (NewMlu ->MemPool == NULL || mlu ->MemPool == NULL) goto Error;
 
-    memmove(NewMlu ->MemPool, mlu->MemPool, mlu ->PoolUsed);
+        memmove(NewMlu ->MemPool, mlu->MemPool, mlu ->PoolUsed);
+    }
     NewMlu ->PoolUsed = mlu ->PoolUsed;
 
     return NewMlu;
@@ -1189,6 +1191,21 @@ cmsHANDLE CMSEXPORT cmsDictDup(cmsHANDLE hDict)
         }
 
         entry = entry -> Next;
+    }
+
+    // cmsDictAddEntry() prepends, so the copy built above is in reverse
+    // order. Reverse it in place so the duplicate keeps the original order.
+    {
+        _cmsDICT* new_dict = (_cmsDICT*) hNew;
+        cmsDICTentry *prev = NULL, *cur = new_dict ->head, *next;
+
+        while (cur != NULL) {
+            next = cur ->Next;
+            cur ->Next = prev;
+            prev = cur;
+            cur = next;
+        }
+        new_dict ->head = prev;
     }
 
     return hNew;
