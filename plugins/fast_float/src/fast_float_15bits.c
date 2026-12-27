@@ -348,7 +348,7 @@ cmsUInt8Number* Unroll15bitsChunky(CMSREGISTER struct _cmstransform_struct* CMMc
        UNUSED_PARAMETER(Stride);
 
        if (DoSwap) {
-              Buffer += T_EXTRA(head->OutputFormat) * 2;
+              Buffer += T_EXTRA(head->InputFormat) * 2;
        }
 
 	for (i = 0; i < nChan; i++) {
