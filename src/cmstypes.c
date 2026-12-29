@@ -232,6 +232,23 @@ typedef cmsBool (* PositionTableEntryFn)(struct _cms_typehandler_struct* self,
                                              cmsUInt32Number n,
                                              cmsUInt32Number SizeOfTag);
 
+// Declared counts in a tag must fit in the input that is actually left,
+// since every record takes a fixed number of bytes in the profile.
+// ReportedSize is zero when the size is not known in advance, as with
+// streams, and then no check can be made here.
+static
+cmsBool CountFitsInRemainingInput(cmsIOHANDLER* io, cmsUInt32Number Count, cmsUInt32Number BytesPerRecord)
+{
+    cmsUInt32Number currentPosition;
+
+    if (io->ReportedSize == 0) return TRUE;
+
+    currentPosition = io->Tell(io);
+    if (currentPosition >= io->ReportedSize) return Count == 0;
+
+    return Count <= (io->ReportedSize - currentPosition) / BytesPerRecord;
+}
+
 // Helper function to deal with position tables as described in ICC spec 4.3
 // A table of n elements is read, where first comes n records containing offsets and sizes and
 // then a block containing the data itself. This allows to reuse same data in more than one entry
@@ -1716,6 +1733,12 @@ void *Type_MLU_Read(struct _cms_typehandler_struct* self, cmsIOHANDLER* io, cmsU
         cmsSignalError(self->ContextID, cmsERROR_UNKNOWN_EXTENSION, "multiLocalizedUnicodeType of len != 12 is not supported.");
         return NULL;
     }
+
+    // Each entry is a 12 byte record, and the checks below already reject
+    // offsets over 0x7ffff, so a larger count can never be read back.
+    // Reject it before allocating the entry table.
+    if (Count > (0x7ffff - 16) / 12) return NULL;
+    if (!CountFitsInRemainingInput(io, Count, 12)) return NULL;
 
     mlu = cmsMLUalloc(self ->ContextID, Count);
     if (mlu == NULL) return NULL;
@@ -4313,7 +4336,12 @@ cmsToneCurve* ReadSegmentedCurve(struct _cms_typehandler_struct* self, cmsIOHAND
 
                if (!_cmsReadUInt32Number(io, &Count)) goto Error;
 
+               // Each point is a float in the profile. Reject counts that
+               // cannot fit before allocating the sampled points.
+               if (!CountFitsInRemainingInput(io, Count, sizeof(cmsFloat32Number))) goto Error;
+
                // The first point is implicit in the last stage, we allocate an extra note to be populated latter on
+               if (Count == 0xffffffff) goto Error;
                Count++;
                Segments[i].nGridPoints = Count;
                Segments[i].SampledPoints = (cmsFloat32Number*)_cmsCalloc(self->ContextID, Count, sizeof(cmsFloat32Number));
@@ -5490,6 +5518,11 @@ void *Type_Dictionary_Read(struct _cms_typehandler_struct* self, cmsIOHANDLER* i
          cmsSignalError(self->ContextID, cmsERROR_UNKNOWN_EXTENSION, "Unknown record length in dictionary '%d'", Length);
          return NULL;
     }
+
+    // Each record takes Length bytes in the tag. Reject counts that
+    // cannot fit before allocating the offset and size arrays.
+    if (SignedSizeOfTag < 0 || Count > (cmsUInt32Number) SignedSizeOfTag / Length) goto Error;
+    if (!CountFitsInRemainingInput(io, Count, Length)) goto Error;
 
     // Creates an empty dictionary
     hDict = cmsDictAlloc(self -> ContextID);
