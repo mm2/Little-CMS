@@ -14,6 +14,12 @@ LittleCMS is used deep in the Linux dependency tree. Real security issues should
 
 Keep in mind that misusing the API does not by itself make it a vulnerability. It may just be you doing things wrong. C itself is unsafe. For example, it is not possible to reliably check whether a passed pointer is valid.
 
+## Utilities, examples and demos
+
+The command-line utilities and demonstration programs distributed with Little CMS are intended to illustrate how to use the library. They are not security hardened and are intended for use with trusted input only. They should not be exposed to untrusted input or used in security-sensitive production environments without appropriate validation and hardening.
+
+Issues confined to these programs are outside the scope of the library's security policy and may be addressed as ordinary bugs. Vulnerabilities in the Little CMS library itself remain in scope, even if a utility or demo is used to reproduce them.
+
 ## Reporting a Vulnerability
 
 A report should include:
