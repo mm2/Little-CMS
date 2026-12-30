@@ -462,34 +462,39 @@ cmsUInt32Number ComputeOutputFormatDescriptor(cmsUInt32Number dwInput, int OutCo
 
 // Tile based transforms
 static
-int TileBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
+int TileBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanesIn, int nPlanesOut)
 {
     tsize_t BufSizeIn  = TIFFTileSize(in);
     tsize_t BufSizeOut = TIFFTileSize(out);
     unsigned char *BufferIn, *BufferOut;
-    ttile_t i, TileCount = TIFFNumberOfTiles(in) / nPlanes;
+    ttile_t i, TileCount;
     cmsUInt32Number tw, tl;
     int PixelCount, j;
 
     // Check for bad tiffs
-    if (BufSizeIn > INT_MAX || BufSizeOut > INT_MAX)
-        FatalError("Probably corrupted TIFF, tile too big.");
+    if (BufSizeIn <= 0 || BufSizeOut <= 0 ||
+        nPlanesIn <= 0 || nPlanesOut <= 0 ||
+        BufSizeIn > INT_MAX / nPlanesIn ||
+        BufSizeOut > INT_MAX / nPlanesOut)
+        FatalError("Probably corrupted TIFF, buffer too big.");
+
+    TileCount = TIFFNumberOfTiles(in) / nPlanesIn;
 
     TIFFGetFieldDefaulted(in, TIFFTAG_TILEWIDTH,  &tw);
     TIFFGetFieldDefaulted(in, TIFFTAG_TILELENGTH, &tl);
 
     PixelCount = (int) tw * tl;
 
-    BufferIn = (unsigned char *) _TIFFmalloc(BufSizeIn * nPlanes);
-    if (!BufferIn) OutOfMem((cmsUInt32Number) BufSizeIn * nPlanes);
+    BufferIn = (unsigned char *) _TIFFmalloc(BufSizeIn * nPlanesIn);
+    if (!BufferIn) OutOfMem((cmsUInt32Number) BufSizeIn * nPlanesIn);
 
-    BufferOut = (unsigned char *) _TIFFmalloc(BufSizeOut * nPlanes);
-    if (!BufferOut) OutOfMem((cmsUInt32Number) BufSizeOut * nPlanes);
+    BufferOut = (unsigned char *) _TIFFmalloc(BufSizeOut * nPlanesOut);
+    if (!BufferOut) OutOfMem((cmsUInt32Number) BufSizeOut * nPlanesOut);
 
 
     for (i = 0; i < TileCount; i++) {
 
-        for (j=0; j < nPlanes; j++) {
+        for (j=0; j < nPlanesIn; j++) {
 
             if (TIFFReadEncodedTile(in, i + (j* TileCount), 
                 BufferIn + (j*BufSizeIn), BufSizeIn) < 0)   goto cleanup;
@@ -500,7 +505,7 @@ int TileBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
 
         cmsDoTransform(hXForm, BufferIn, BufferOut, PixelCount);
 
-        for (j=0; j < nPlanes; j++) {
+        for (j=0; j < nPlanesOut; j++) {
 
             if (TIFFWriteEncodedTile(out, i + (j*TileCount),
                 BufferOut + (j*BufSizeOut), BufSizeOut) < 0) goto cleanup;
@@ -522,12 +527,12 @@ cleanup:
 
 // Strip based transforms
 static
-int StripBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
+int StripBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanesIn, int nPlanesOut)
 {
     tsize_t BufSizeIn  = TIFFStripSize(in);
     tsize_t BufSizeOut = TIFFStripSize(out);
     unsigned char *BufferIn, *BufferOut;
-    ttile_t i, StripCount = TIFFNumberOfStrips(in) / nPlanes;
+    ttile_t i, StripCount;
     cmsUInt32Number sw;
     cmsUInt32Number sl;
     cmsUInt32Number iml;
@@ -535,8 +540,13 @@ int StripBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
     int PixelCount;
 
     // Check for bad tiffs
-    if (BufSizeIn > INT_MAX || BufSizeOut > INT_MAX)
-        FatalError("Probably corrupted TIFF, strip too big.");
+    if (BufSizeIn <= 0 || BufSizeOut <= 0 ||
+        nPlanesIn <= 0 || nPlanesOut <= 0 ||
+        BufSizeIn > INT_MAX / nPlanesIn ||
+        BufSizeOut > INT_MAX / nPlanesOut)
+        FatalError("Probably corrupted TIFF, buffer too big.");
+
+    StripCount = TIFFNumberOfStrips(in) / nPlanesIn;
 
     TIFFGetFieldDefaulted(in, TIFFTAG_IMAGEWIDTH,  &sw);
     TIFFGetFieldDefaulted(in, TIFFTAG_ROWSPERSTRIP, &sl);
@@ -546,16 +556,16 @@ int StripBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
     if (sl == 0 || sl > iml)
         sl = iml;   // One strip for whole image
 
-    BufferIn = (unsigned char *) _TIFFmalloc(BufSizeIn * nPlanes);
-    if (!BufferIn) OutOfMem((cmsUInt32Number) BufSizeIn * nPlanes);
+    BufferIn = (unsigned char *) _TIFFmalloc(BufSizeIn * nPlanesIn);
+    if (!BufferIn) OutOfMem((cmsUInt32Number) BufSizeIn * nPlanesIn);
 
-    BufferOut = (unsigned char *) _TIFFmalloc(BufSizeOut * nPlanes);
-    if (!BufferOut) OutOfMem((cmsUInt32Number) BufSizeOut * nPlanes);
+    BufferOut = (unsigned char *) _TIFFmalloc(BufSizeOut * nPlanesOut);
+    if (!BufferOut) OutOfMem((cmsUInt32Number) BufSizeOut * nPlanesOut);
 
 
     for (i = 0; i < StripCount; i++) {
 
-        for (j=0; j < nPlanes; j++) {
+        for (j=0; j < nPlanesIn; j++) {
 
             if (TIFFReadEncodedStrip(in, i + (j * StripCount), 
                 BufferIn + (j * BufSizeIn), BufSizeIn) < 0)   goto cleanup;
@@ -569,8 +579,8 @@ int StripBasedXform(cmsHTRANSFORM hXForm, TIFF* in, TIFF* out, int nPlanes)
 
         cmsDoTransform(hXForm, BufferIn, BufferOut, PixelCount);
 
-        for (j=0; j < nPlanes; j++) {
-            if (TIFFWriteEncodedStrip(out, i + (j * StripCount), 
+        for (j=0; j < nPlanesOut; j++) {
+            if (TIFFWriteEncodedStrip(out, i + (j * StripCount),
                 BufferOut + j * BufSizeOut, BufSizeOut) < 0) goto cleanup;
         }
 
@@ -895,7 +905,7 @@ int TransformImage(TIFF* in, TIFF* out, const char *cDefInpProf)
     int OutputColorSpace;
     int BytesPerSample = PixelDepth / 8;
     cmsUInt32Number dwFlags;        
-    int nPlanes;
+    int nPlanesIn, nPlanesOut;
 
     // Default options
     dwFlags = cmsFLAGS_COPY_ALPHA;
@@ -1016,18 +1026,22 @@ int TransformImage(TIFF* in, TIFF* out, const char *cDefInpProf)
 
     // Planar stuff
     if (T_PLANAR(wInput)) 
-        nPlanes = T_CHANNELS(wInput) + T_EXTRA(wInput);
+        nPlanesIn = T_CHANNELS(wInput) + T_EXTRA(wInput);
     else
-        nPlanes = 1;
+        nPlanesIn = 1;
 
-
+    if (T_PLANAR(wOutput))
+        nPlanesOut = T_CHANNELS(wOutput) + T_EXTRA(wOutput);
+    else
+        nPlanesOut = 1;
+    
     // Handle tile by tile or strip by strip
     if (TIFFIsTiled(in)) {
 
-        TileBasedXform(xform, in, out, nPlanes);
+        TileBasedXform(xform, in, out, nPlanesIn, nPlanesOut);
     }
     else {
-        StripBasedXform(xform, in, out, nPlanes);
+        StripBasedXform(xform, in, out, nPlanesIn, nPlanesOut);
     }
 
 
