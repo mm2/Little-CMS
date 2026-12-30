@@ -1738,6 +1738,8 @@ void *Type_MLU_Read(struct _cms_typehandler_struct* self, cmsIOHANDLER* io, cmsU
         // Tricky profiles that uses odd positions will not work anyway
         // because the whole utf16 block is previously converted to wchar_t 
         // and sizeof this type may be of 4 bytes. On Linux systems, for example.
+        if (Offset > 0x7ffff) goto Error;
+        if (SizeOfTag > 0x7ffff) goto Error;
         if (Offset & 1) goto Error;
 
         // Check for overflow
